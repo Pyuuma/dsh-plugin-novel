@@ -1,0 +1,10 @@
+# 忽略 deepseek-harness 框架克隆（独立仓库，commit 39163dd3）
+deepseek-harness/
+
+# 依赖：setup.sh 建立的符号链接森林（394 条，指向 harness 包与 vendor）
+novel-suite/node_modules/
+
+# 环境与系统文件
+.env
+.env.*
+.DS_Store
