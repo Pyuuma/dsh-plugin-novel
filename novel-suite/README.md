@@ -12,11 +12,13 @@
 - `src/novel-phase.ts` — 写作阶段状态 + 动态上下文注入 + 验收门工具（`novel_request_approval`）
 - `src/tool-restrict.ts` — preset 作用域的全局工具限制行（`tools.restrict` 的声明式封装；必须挂在 preset 组合内）
 - `src/commands.ts` — `/novel-phase` 与 `/novel-canon-dump` 人机命令
-- `personas/` — 角色 persona 文本。patch 里的 `dsh-persona` 行在装载时经 `!!js` 读取 `personas/{writer,auditor}.md`（此处是唯一权威文本）；lead 目前运行在部署默认 preset（standard）上、未挂 persona，`personas/lead.md` 是预留给 P2 lead preset 接线的文本，当前没有装载方。
-- `cordis.patch.yml` — bundle 层（正式安装用）
-- `cordis.overlay.yml` — 开发 overlay，内容与 patch 一致（`--patch` 热迭代用）
+- `src/novel-archive.ts` — 按项目分开的稿件、线索与诡计档案，支持影响分析和版本化审计
+- `src/novel-archive-commands.ts` 与 `src/novel-archive-tools.ts` — 作者命令和档案模型工具
+- `src/novel-blind-reader.ts` — 向独立读者 preset 提供解谜提纲或指定节点前的正文
+- `personas/` — 角色 persona 文本。构建时将 writer 和 auditor 的 Markdown 内容写入配置。
+- `cordis.template.yml` — bundle 配置源。安装包和开发 overlay 都由同一份配置源生成。
 
-## 编排（cordis.patch.yml / cordis.overlay.yml）
+## 编排
 
 全局（宿主树）行，lead 在部署默认 preset（standard）上可见：
 
@@ -36,25 +38,36 @@ preset 内部行（scoped 注册遮蔽全局同名工具；`tool-restrict` 按�
 - **preset-novel-writer**：`dsh-persona`（personas/writer.md）+ `dsh-tool-fs`（读 + 写，无 apply_patch）+ `canon-tools` public 实例 + `dsh-tool-subagent-control`（`send_message` / `list_agents` / `wait_agent`，`interrupt: false`——后台 writer 经 `send_message` 与 lead 持续讨论）+ `tool-restrict`（deny 名单）
 - **preset-novel-auditor**：`dsh-persona`（personas/auditor.md）+ `dsh-tool-fs`（只读）+ `canon-tools` truth 实例（九个写工具开关全部关闭）+ `tool-restrict`（deny 名单，与 writer 一致）
 
-行内模块 `name` 一律用绝对路径：patch 文件不改变 profile 的模块解析基准（见 harness 教程 `docs/user/develop/basic/index.md`）。
-
 ## 开发循环
 
+checkout 的兼容宿主为 deepseek-harness commit `39163dd3`。从本仓库根目录运行：
+
 ```sh
-bash scripts/setup.sh          # 建立 node_modules 符号链接到 ../deepseek-harness
-npm run typecheck              # 严格类型检查
-cd ../deepseek-harness
-pnpm dsh --profile web --patch ../novel-suite/cordis.overlay.yml --dump-config   # 校验插件树
-pnpm dsh web --patch ../novel-suite/cordis.overlay.yml --no-open                 # 启动 Web UI（无需 API key）
+bash novel-suite/scripts/setup.sh
+npm --prefix novel-suite run typecheck
+bash novel-suite/scripts/dsh.sh source-doctor /path/to/novel
+bash novel-suite/scripts/dsh.sh source /path/to/novel -- --no-open
 ```
 
-验证边界：`--dump-config` 与启动只验证装载（行在树中、模块导入、激活无失败）；preset 内部行与 persona 文本在首次 Agent 绑定该 preset 时才求值/激活，需带 `DEEPSEEK_API_KEY` 的真实会话做端到端确认。
+源码模式需要预先执行 harness 的 `pnpm install --frozen-lockfile` 和 `pnpm run build`。默认 checkout 在本仓库的 `deepseek-harness/`，可用 `DSH_HARNESS_DIR` 指定位置。类型检查的源码映射以默认位置为基准。
 
 ## 持久安装
 
-patch 行指向本目录的绝对路径，套件不作为 npm 包分发。把 `cordis.patch.yml` 的 `insert` 行并入目标 profile 的 patch 层（`$DSH_HOME/profiles/<name>/cordis.patch.yml`），之后 `dsh --profile <name> web` 即可装载；开发迭代继续用 `--patch` overlay。
+参见[从 GitHub 安装到 dsh](../README.md#从-github-安装到-dsh)。安装包包含已转译的 JavaScript、完整 patch 和 persona 文本。profile 解析器从宿主复用已声明的 dsh peer 模块，用户无需在小说项目中安装它们。归档的 npm 运行时依赖由 dsh 通过 pnpm 安装。
+
+安装包根据启动目录绑定小说，也可通过 `DSH_NOVEL_PROJECT_ROOT` 指定项目根目录。默认诡计档案写在 dsh 主目录的 `novel-archive/`，可通过 `DSH_NOVEL_ARCHIVE_ROOT` 指定另一处作者私有目录。安装 bundle 默认开启按项目隔离的 canon 账本。旧版手工 overlay 的全局账本保留在原处，新的按项目账本从空档案开始。
+
+## 作者操作
+
+1. 用 `/novel-archive scan [directory]` 查看候选正文，再用 `import [directory]` 确认导入。`chapters` 显示当前章节顺序。
+2. 用 `adopt-canon <id>` 采用当前项目 canon 里的诡计，或用 `templates` 查看录入模板。`put-trick`、`put-evidence`、`put-constraint` 和 `put-alternative` 可录入诡计、证据、复验条件和竞争解释。
+3. 用 `chapter <id>` 查看章节承担的线索，`audit <trick-id>` 检查指定诡计。改稿后用 `impact [relative path]` 查看改动影响，用 `pending` 查看待处理项。
+4. 用 `dossier <id>` 输出作者档案，或用 `share-prefix <chapter-id> [line]` 生成截止到指定位置的试读正文。用 `location` 查看导出目录。完整备份用 `backup <filename.json>`，可在空档案用 `restore <filename.json>` 恢复。
+
+每个子命令前都加 `/novel-archive`，例如 `/novel-archive impact chapters/ch12.md`。备份、档案与试读正文生成文件并返回路径。
 
 ## 故障排查
 
-- 启动失败会点名未激活的行与原因（导入失败、config 求值失败、缺服务等），`--dump-config` 可在装载前核对合并后的树。
-- `story-canon` 在装载时校验 `backend` 名已在 storage hub 注册（`json` / `sqlite`），路由归属 storage-domain 行的 `backend` / `routes` 配置。
+- `dsh.sh doctor` 检查兼容版本、项目路径和 profile 配置是否包含套件所需行。实际激活由 dsh 启动诊断判定，模型派发还需要有效的 API key。
+- dsh 安装时可能提示 peer 依赖未由 pnpm 安装。当前兼容宿主在运行时提供这些模块。
+- 用 `DSH_BIN=/path/to/dsh` 指定已安装的 dsh，用 `DSH_NOVEL_PROFILE` 指定脚本要启动的 profile。

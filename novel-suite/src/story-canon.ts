@@ -17,6 +17,8 @@
  *
  * @module
  */
+import { createHash } from 'node:crypto'
+import { realpathSync } from 'node:fs'
 import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import zConfig from '@deepseek-ai/schemastery'
@@ -27,6 +29,7 @@ import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import type {} from '@deepseek-ai/dsh-storage'
 import { z } from 'zod'
 import type { ZodType } from 'zod'
+import { resolveNovelProjectRoot } from './novel-archive-config.ts'
 import {
   CharacterId,
   ChapterId,
@@ -207,6 +210,7 @@ export interface StoryCanonConfig {
    * which owns routing for every domain.
    */
   backend: 'json' | 'sqlite'
+  projectScoped?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -232,9 +236,11 @@ export class StoryCanonLedger extends StoryCanonService {
   /** Schemastery configuration for the provider row. */
   static Config: zConfig<StoryCanonConfig> = zConfig.object({
     backend: zConfig.union(['json', 'sqlite'] as const).default('json'),
+    projectScoped: zConfig.boolean(),
   })
 
   private readonly backend: StoryCanonConfig['backend']
+  readonly #domainName: string
   private domain?: Domain<typeof storyCanonDomainSpec>
 
   /**
@@ -244,6 +250,16 @@ export class StoryCanonLedger extends StoryCanonService {
   constructor(ctx: Context, config: StoryCanonConfig) {
     super(ctx, STORY_CANON_SERVICE_NAME)
     this.backend = config.backend
+    const projectKey = config.projectScoped === true
+      ? createHash('sha256').update(realpathSync(resolveNovelProjectRoot())).digest('hex').slice(0, 24)
+      : undefined
+    this.#domainName = projectKey === undefined
+      ? STORY_CANON_DOMAIN_NAME
+      : `${STORY_CANON_DOMAIN_NAME}_${projectKey}`
+  }
+
+  override get domainName(): string {
+    return this.#domainName
   }
 
   /** Open the domain and release it when the owning fiber unmounts. */
@@ -253,7 +269,11 @@ export class StoryCanonLedger extends StoryCanonService {
     // pointing elsewhere would otherwise silently ignore this setting. Suite
     // patch rows declare backend plugins ahead of this row.
     this.ctx.storage.backend.get(this.backend)
-    const domain = await this.ctx.storageDomain.open(storyCanonDomainSpec)
+    const spec = this.domainName === STORY_CANON_DOMAIN_NAME ? storyCanonDomainSpec : defineDomain({
+      ...storyCanonDomainSpec,
+      name: this.domainName,
+    })
+    const domain = await this.ctx.storageDomain.open(spec)
     this.ctx.effect(() => () => domain.close(), 'story-canon.domainClose')
     this.domain = domain
   }

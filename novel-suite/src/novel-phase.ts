@@ -39,7 +39,6 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import z from '@deepseek-ai/schemastery'
 import {
   NOVEL_PHASE_ORDER,
-  STORY_CANON_DOMAIN_NAME,
   type ChapterPublicView,
   type CharacterPublicView,
   type CluePublicView,
@@ -531,7 +530,7 @@ export async function apply(ctx: Context, _config: Config): Promise<void> {
   }
 
   ctx.on('domain/changed', (change: DomainChanged): void => {
-    if (change.domain !== STORY_CANON_DOMAIN_NAME) return
+    if (change.domain !== canon.domainName) return
     // The phase global is applied synchronously from the committed payload so
     // the next step's context never shows a stale phase; anything else (table
     // writes, unexpected payloads) recomputes through the coalesced refresh.
@@ -550,7 +549,9 @@ export async function apply(ctx: Context, _config: Config): Promise<void> {
     // Operational state of the workflow: keep it even when optional runtime
     // context is disabled for this deployment.
     required: true,
-    text: () => renderPhaseContext(phase, stats),
+    text: ({ agent }) => agent?.session.header.agentPreset === 'preset-novel-reader'
+      ? ''
+      : renderPhaseContext(phase, stats),
   })
 
   registerApprovalTool(ctx, canon)

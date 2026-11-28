@@ -1,11 +1,6 @@
 # The dsh-plugin-novel bundle patch: mystery-writing suite over the web
-# profile. All rows are new inserts; no shipped row is targeted, so nothing
-# here relies on whole-config replacement. Module rows name ABSOLUTE paths:
-# a patch file contributes configuration but does not change the profile
-# directory the loader resolves module paths from
-# (docs/user/develop/basic/index.md). The personas are read from
-# `personas/{writer,auditor}.md` at load, so that file stays the one home of
-# each persona text.
+# profile. This source is rendered by scripts/render-patch.mjs for source
+# checkout development or a native dsh bundle archive.
 #
 # Composition model:
 #   - The lead works on the deployment default preset (standard): the
@@ -30,33 +25,44 @@
     # storage / storage-json / storage-domain ahead of this row; the JSON
     # backend is the deployment default (route: storage-domain `backend`).
     - id: novel-story-canon
-      name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/story-canon.ts'
+      name: './src/story-canon.ts'
       config:
         backend: json
+        projectScoped: true
 
     # Truth-view canon tools, global for the lead. Read and write tools on;
     # dispatched children never see the write tools (their presets deny them
     # by name) and shadow the read tools with their scoped instances.
     - id: novel-canon-tools-truth
-      name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/canon-tools.ts'
+      name: './src/canon-tools.ts'
       config:
         view: truth
 
     # Writing-phase state: required prompt context, ledger digest, and the
     # novel_request_approval acceptance gate.
     - id: novel-phase
-      name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/novel-phase.ts'
+      name: './src/novel-phase.ts'
 
     # /novel-phase and /novel-canon-dump human commands (lead conversation).
     - id: novel-commands
-      name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/commands.ts'
+      name: './src/commands.ts'
+
+    # Author-facing archive commands and model tools share the current project.
+    - id: novel-archive-commands
+      name: './src/novel-archive-commands.ts'
+    - id: novel-archive-tools
+      name: './src/novel-archive-tools.ts'
+    - id: novel-blind-reader
+      name: './src/novel-blind-reader.ts'
+    - id: novel-writing-skill
+      name: './src/novel-skill.ts'
 
     # Role dispatches. `provider: spawn` is mounted by the base bundle
     # (subagent-spawn-in-process) and supports agentPreset, agentOptions,
     # outputSchema, and depthLimit, which both modes require. maxDepth
     # defaults to 1: dispatched children cannot re-dispatch.
     - id: novel-dispatch-writer
-      name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/novel-dispatch.ts'
+      name: './src/novel-dispatch.ts'
       config:
         role: writer
         provider: spawn
@@ -65,7 +71,7 @@
         ledgerView: public
 
     - id: novel-dispatch-logic-audit
-      name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/novel-dispatch.ts'
+      name: './src/novel-dispatch.ts'
       config:
         role: logic_audit
         provider: spawn
@@ -90,7 +96,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: !!js process.getBuiltinModule('node:fs').readFileSync('/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/personas/writer.md', 'utf8').trim()
+              prefix: __NOVEL_PERSONA_writer__
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
@@ -100,7 +106,7 @@
               edit: true
               applyPatch: false
           - id: canon-tools-public
-            name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/canon-tools.ts'
+            name: './src/canon-tools.ts'
             config:
               view: public
           - id: tool-subagent-control
@@ -108,7 +114,7 @@
             config:
               interrupt: false
           - id: tool-restrict
-            name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/tool-restrict.ts'
+            name: './src/tool-restrict.ts'
             config:
               # The preset wall, shared with preset-novel-auditor (keep the
               # two lists identical): harness globals outside the preset
@@ -132,6 +138,14 @@
                 - trick_add
                 - trick_update
                 - novel_request_approval
+                - novel_archive_inspect
+                - novel_archive_verify
+                - novel_archive_impact
+                - novel_archive_record_review
+                - novel_archive_recheck
+                - novel_blind_read
+                - novel_blind_solve_outline
+                - novel_writing_reference
                 - novel_dispatch_writer
                 - novel_dispatch_logic_audit
 
@@ -150,7 +164,7 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: !!js process.getBuiltinModule('node:fs').readFileSync('/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/personas/auditor.md', 'utf8').trim()
+              prefix: __NOVEL_PERSONA_auditor__
           - id: tool-fs
             name: '@deepseek-ai/dsh-tool-fs'
             config:
@@ -160,7 +174,7 @@
               edit: false
               applyPatch: false
           - id: canon-tools-truth-readonly
-            name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/canon-tools.ts'
+            name: './src/canon-tools.ts'
             config:
               view: truth
               tools:
@@ -174,7 +188,7 @@
                 trickAdd: false
                 trickUpdate: false
           - id: tool-restrict
-            name: '/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/src/tool-restrict.ts'
+            name: './src/tool-restrict.ts'
             config:
               deny:
                 - working_directory
@@ -192,5 +206,27 @@
                 - trick_add
                 - trick_update
                 - novel_request_approval
+                - novel_archive_inspect
+                - novel_archive_verify
+                - novel_archive_impact
+                - novel_archive_record_review
+                - novel_archive_recheck
+                - novel_blind_read
+                - novel_blind_solve_outline
+                - novel_writing_reference
                 - novel_dispatch_writer
                 - novel_dispatch_logic_audit
+
+    # Blind readers see the supplied manuscript prefix via their prompt.
+    - id: preset-novel-reader
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: preset-novel-reader
+        name: Novel blind reader
+        description: Read a supplied manuscript prefix and return evidence-backed observations.
+        order: 42
+        plugins:
+          - id: tool-restrict
+            name: './src/tool-restrict.ts'
+            config:
+              allow: []

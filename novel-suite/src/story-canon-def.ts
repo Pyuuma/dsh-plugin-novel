@@ -537,6 +537,10 @@ export interface NovelPhaseRecord {
  * is quarantined.
  */
 export abstract class StoryCanonService extends Service {
+  get domainName(): string {
+    return STORY_CANON_DOMAIN_NAME
+  }
+
   /**
    * @param ctx - context registering the service.
    * @param name - service name; defaults to {@link STORY_CANON_SERVICE_NAME}.

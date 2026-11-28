@@ -1,7 +1,15 @@
 # dsh 推理小说写作工作流 — 集成实现方案
 
 > 基于 deepseek-harness (develop 分支, 2026-11-17 克隆) 的代码探索结论。
-> 仓库：`/Volumes/Source/ai-work/dsh-plugin-novel/deepseek-harness`；本方案新建插件套件位于 `/Volumes/Source/ai-work/dsh-plugin-novel/novel-suite/`。
+> 宿主兼容基线为 commit `39163dd3`。插件套件位于 `novel-suite/`，开发 checkout 默认位于 `deepseek-harness/`。
+
+## 当前交付优先级
+
+1. **快速验证诡计。** 逻辑审计找反例，独立读者用无谜底提纲试解，作者将采纳的条件和替代解法写入档案。
+2. **整稿守护。** 导入现有稿件并确认章节顺序，按场景关联线索与验证约束。从正文改动查询影响，按稿件与档案修订分别保存证据检查和语义审计。独立盲读使用固定正文截止点。
+3. **项目档案与分发。** 从诡计或章节查档，导出作者档案、试读正文和可恢复的 JSON 备份。通过仓库构建原生 dsh bundle，兼容版本与安装步骤以 [README](README.md) 为准。
+
+本轮验收用跨章诡计和共享线索，覆盖改稿后验证过期、证据删除、章节重排、档案恢复与干净 profile 安装。后续的持续角色模拟和看板继续参考原探索方案。
 
 ## 0. 探索结论摘要
 
@@ -51,8 +59,7 @@
 ```text
 novel-suite/
 ├── package.json                 # name: @local/dsh-plugin-novel, "dsh": { bundle: { patch } }
-├── cordis.patch.yml             # 所有插件行 + preset 行
-├── cordis.overlay.yml           # 开发用 overlay（--patch 热迭代）
+├── cordis.template.yml          # 安装 patch 与开发 overlay 的共同配置源
 ├── personas/                    # 各角色 persona 文本（经 dsh-persona 注入）
 ├── locale/en.json, zh.json      # meta.title/description
 └── src/
@@ -182,19 +189,20 @@ phase:      global 单条 { current, checklist }
 
 ## 6. 挂载与运行
 
-开发循环（文档教程路径）：
+开发循环从仓库根目录执行。先安装并构建兼容的 harness checkout。
 
 ```sh
-cd deepseek-harness && pnpm install && pnpm run build
-pnpm dsh web --patch ../novel-suite/cordis.overlay.yml   # 开发：overlay + HMR 热迭代
-pnpm dsh --profile web --dump-config                      # 校验树
+bash novel-suite/scripts/setup.sh
+bash novel-suite/scripts/dsh.sh source-doctor /path/to/novel
+bash novel-suite/scripts/dsh.sh source /path/to/novel -- --no-open
 ```
 
-持久安装：
+持久安装使用构建出的 bundle，详见 [安装步骤](README.md#从-github-安装到-dsh)。
 
 ```sh
-dsh plugin --profile novel add /abs/path/novel-suite      # 首次自动建 profile
-dsh --profile novel web
+bash novel-suite/scripts/pack.sh
+dsh --profile novel --from-default-profile web --dump-config >/dev/null
+dsh plugin --profile novel add ./dist/dsh-plugin-novel-0.1.0.tgz
 ```
 
 关键配置（patch 覆盖既有行，整块替换 config）：

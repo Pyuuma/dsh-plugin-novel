@@ -8,3 +8,6 @@ novel-suite/node_modules/
 .env
 .env.*
 .DS_Store
+
+# Native plugin release tarballs
+/dist/
